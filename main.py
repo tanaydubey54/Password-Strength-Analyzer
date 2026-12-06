@@ -7,6 +7,7 @@ import json
 import csv
 from models import User, Admin
 from core   import PasswordAnalyzer, VulnerabilityScanner, PasswordGenerator, SecurityReport
+from security import hash_password, needs_rehash
 
 
 # Custom Exceptions
@@ -47,15 +48,33 @@ class PasswordStrengthSystem:
         if email in self.users:
             print("  ✘ Email already registered."); return False
         uid = f"U{len(self.users)+1:04d}"
-        self.users[email] = User(uid, name, email, pwd)
+
+        password_hash = hash_password(pwd)
+        self.users[email] = User(
+            uid, name, email, password_hash
+        )
         print(f"  ✔ Registered successfully: {name} ({email})")
         return True
 
     def login(self, email: str, pwd: str) -> bool:
-        if email not in self.users:           raise InvalidUserError("User not found.")
-        if not self.users[email].verify_password(pwd): raise InvalidUserError("Wrong password.")
-        self.current_user = self.users[email]
-        print(f"  ✔ Welcome back, {self.current_user._name}!")
+
+        if email not in self.users:
+            raise InvalidUserError("User not found.")
+
+        user = self.users[email]
+
+        if not user.verify_password(pwd):
+            raise InvalidUserError("Wrong password.")
+
+        # Upgrade hash if parameters have changed.
+        stored_hash = user.get_password_hash()
+
+        if needs_rehash(stored_hash):
+            user.set_password_hash(hash_password(pwd))
+
+        self.current_user = user
+
+        print(f"  Welcome back, {user._name}!")
         return True
 
     def _require_login(self) -> bool:
@@ -129,10 +148,16 @@ class PasswordStrengthSystem:
         try:
             # JSON — user profiles + individual histories
             data = {
-                e: {"name":    u._name,            "email":   u._email,
-                    "history": u.password_history,  "score":   u.security_score}
-                for e, u in self.users.items()
+                email: {
+                    "name": u._name,
+                    "email": u._email,
+                    "password_hash": u.get_password_hash(),
+                    "history": u.password_history,
+                    "score": u.security_score
+                }
+                for email, u in self.users.items()
             }
+
             with open(self.DATA_FILE,    'w') as f: json.dump(data,                  f, indent=2)
             with open(self.HISTORY_FILE, 'w') as f: json.dump(self.analysis_records, f, indent=2)
 
@@ -154,10 +179,24 @@ class PasswordStrengthSystem:
             if os.path.exists(self.DATA_FILE):
                 with open(self.DATA_FILE) as f: saved = json.load(f)
                 for email, d in saved.items():
-                    u = User(f"U{len(self.users)+1:04d}", d['name'], email, "")
-                    u.password_history = d.get('history', [])
-                    u.security_score   = d.get('score', 0)
-                    self.users[email]  = u
+
+                    password_hash = d.get("password_hash")
+
+                    if not password_hash:
+                        print(f"Skipping {email}: password reset required.")
+                        continue
+
+                    u = User(
+                        f"U{len(self.users)+1:04d}",
+                        d["name"],
+                        email,
+                        password_hash
+                    )
+
+                    u.password_history = d.get("history", [])
+                    u.security_score = d.get("score", 0)
+
+                    self.users[email] = u   
             if os.path.exists(self.HISTORY_FILE):
                 with open(self.HISTORY_FILE) as f:
                     self.analysis_records = json.load(f)

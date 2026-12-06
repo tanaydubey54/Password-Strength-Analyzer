@@ -84,7 +84,7 @@ class PasswordAnalyzer:
 
         return {
             "id":               self.analysis_id,
-            "password":         pwd,
+            # "password":         pwd,                      commented due to good cybersec practice - never persist passwords in records
             "length":           len(pwd),
             "complexity":       c,
             "score":            score,
@@ -163,7 +163,7 @@ class PasswordGenerator:
 
     def suggest_password(self) -> list:
         """Return 3 strong password suggestions of varying length."""
-        return [self.generate_password(secrets.randint(12, 16)) for _ in range(3)]
+        return [self.generate_password(secrets.randbelow(16)+1) for _ in range(3)]
 
 
 # SecurityReport
@@ -181,6 +181,7 @@ class SecurityReport:
         self.records        = records
         self.security_level = self._compute_level()
 
+
     def __str__(self)  -> str: return f"Report({self.report_id}, user={self.user_name})"
     def __repr__(self) -> str: return f"SecurityReport(id={self.report_id})"
 
@@ -189,22 +190,25 @@ class SecurityReport:
         avg = sum(r['score'] for r in self.records) / len(self.records)
         return "Low Risk" if avg >= 70 else "Medium Risk" if avg >= 40 else "High Risk"
 
+
     @log_action("Report Generation")
     def generate_report(self) -> dict:
-        # List comprehensions — categorise passwords
-        weak   = [r['password'] for r in self.records if r['score'] <  40]
-        strong = [r['password'] for r in self.records if r['score'] >= 70]
-        risky  = [r['password'] for r in self.records if r.get('patterns')]
+        # Categorise analyses without retaining passwords
+        weak = sum(1 for r in self.records if r['score'] < 40)
+        strong = sum(1 for r in self.records if r['score'] >= 70)
+        risky = sum(1 for r in self.records if r.get('patterns'))
+
         return {
-            "report_id":      self.report_id,
-            "user":           self.user_name,
-            "date":           self.report_date,
-            "total":          len(self.records),
+            "report_id": self.report_id,
+            "user": self.user_name,
+            "date": self.report_date,
+            "total": len(self.records),
             "security_level": self.security_level,
-            "weak":           weak,
-            "strong":         strong,
-            "risky":          risky
+            "weak": weak,
+            "strong": strong,
+            "risky": risky
         }
+
 
     def export_report(self) -> str:
         r = self.generate_report()
@@ -217,8 +221,9 @@ class SecurityReport:
             f"  Date             : {r['date']}\n"
             f"  Total Analyzed   : {r['total']}\n"
             f"  Security Level   : {r['security_level']}\n"
-            f"  Weak Passwords   : {len(r['weak'])}\n"
-            f"  Strong Passwords : {len(r['strong'])}\n"
+            f"  Weak Passwords   : {r['weak']}\n"
+            f"  Strong Passwords : {r['strong']}\n"
+            f"  Risky Passwords  : {r['risky']}\n"
             f"  {'═'*42}"
         )
 

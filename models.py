@@ -6,6 +6,7 @@ Admin,
 Password
 """
 
+from security import verify_password
 from abc import ABC, abstractmethod
 import math
 
@@ -32,30 +33,41 @@ class Person(ABC):
 # Derived: User
 
 class User(Person):
-    """Regular user — stores password history and security score."""
 
-    def __init__(self, uid: str, name: str, email: str, pwd: str):
+    def __init__(
+        self,
+        uid: str,
+        name: str,
+        email: str,
+        password_hash: str
+    ):
         super().__init__(uid, name, email)
-        self.__pwd             = pwd            # private (encapsulation)
-        self.password_history: list = []
-        self.security_score:   int  = 0
 
-    # Polymorphism
+        self.__password_hash = password_hash
+        self.password_history = []
+        self.security_score = 0
+
+    def verify_password(self, password: str) -> bool:
+        return verify_password(self.__password_hash, password)
+
+    def get_password_hash(self) -> str:
+        return self.__password_hash
+
+    def set_password_hash(self, password_hash: str):
+        self.__password_hash = password_hash
+
     def display_details(self) -> str:
-        return f"[User]  {self._name} | {self._email} | Score: {self.security_score}"
-
-    def __str__ (self) -> str:  return f"User({self._name})"
-    def __repr__(self) -> str:  return f"User(id={self._user_id}, email={self._email})"
-    def __len__ (self) -> int:  return len(self.password_history)   # total analyses
-    def __bool__(self) -> bool: return True                          # always truthy
-
-    def verify_password(self, pwd: str) -> bool: return self.__pwd == pwd
+        return (
+            f"[User] {self._name} | "
+            f"{self._email} | Score: {self.security_score}"
+        )
 
     def add_to_history(self, result: dict):
         self.password_history.append(result)
         self.security_score = result['score']
 
-    def view_history(self) -> list: return self.password_history
+    def view_history(self) -> list:
+        return self.password_history
 
 
 # Derived: Admin
