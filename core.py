@@ -4,7 +4,7 @@ core.py — PasswordAnalyzer, VulnerabilityScanner, PasswordGenerator, SecurityR
 
 import re
 import math
-import random
+import secrets
 import string
 from datetime import datetime
 from functools import wraps
@@ -150,7 +150,10 @@ class PasswordGenerator:
         """Generate a strong password satisfying all complexity rules."""
         charset = string.ascii_letters + string.digits + "!@#$%^&*()"
         while True:
-            pwd = ''.join(random.choices(charset, k=length))
+            pwd = ''.join(
+                secrets.choice(charset)
+                for _ in range(length)
+            )
             if (any(c.isupper()         for c in pwd) and
                 any(c.islower()         for c in pwd) and
                 any(c.isdigit()         for c in pwd) and
@@ -160,7 +163,7 @@ class PasswordGenerator:
 
     def suggest_password(self) -> list:
         """Return 3 strong password suggestions of varying length."""
-        return [self.generate_password(random.randint(12, 16)) for _ in range(3)]
+        return [self.generate_password(secrets.randint(12, 16)) for _ in range(3)]
 
 
 # SecurityReport
